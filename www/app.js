@@ -228,7 +228,7 @@ let route = 'aujourdhui';
 const ROUTES = ['aujourdhui', 'calendrier', 'programme', 'bilan', 'plus', 'ames', 'journal', 'livres', 'evangelisation', 'reglages'];
 
 function go(r) { location.hash = r; }
-function readRoute() { const h = (location.hash || '').slice(1); route = h || 'aujourdhui'; render(); window.scrollTo(0, 0); }
+function readRoute() { const h = (location.hash || '').slice(1); route = h || 'aujourdhui'; if (route !== 'plus' && !['aujourdhui', 'calendrier', 'programme', 'bilan'].includes(route)) ui.lastMod = route; render(); window.scrollTo(0, 0); }
 
 let toastT;
 function toast(msg) {
@@ -255,8 +255,17 @@ document.addEventListener('click', e => {
   const f = A[t.dataset.a]; if (f) { e.preventDefault(); f(t.dataset, t); }
 });
 
+function crumb() {
+  const r = route, top = { aujourdhui: '☀️ Aujourd’hui', calendrier: '📅 Calendrier', programme: '🧭 Programme', bilan: '📊 Bilans', plus: '☰ Plus' };
+  if (top[r]) return top[r];
+  const sub = { ames: '👥 Suivi des âmes', journal: '✍️ Journal', livres: '📚 Livres', evangelisation: '📣 Évangélisation', reglages: '⚙️ Paramètres', versets: '📜 Versets' };
+  if (sub[r]) return '☰ Plus › ' + sub[r];
+  if (r.startsWith('ame-')) return '☰ Plus › 👥 Suivi des âmes › fiche';
+  if (r.startsWith('cat-')) { const c = cat(r.slice(4)); return '☰ Plus › ' + c.icon + ' ' + c.name; }
+  return '';
+}
 function hdr(title, sub, right = '') {
-  return `<div class="top"><div class="grow"><h1>${esc(title)}</h1>${sub ? `<div class="sub">${esc(sub)}</div>` : ''}</div>${right}</div>`;
+  return `<div class="top"><div class="grow"><div class="crumb">📍 ${esc(crumb())}</div><h1>${esc(title)}</h1>${sub ? `<div class="sub">${esc(sub)}</div>` : ''}</div>${right}</div>`;
 }
 function monthNav(key) {
   return `<div class="row mb"><button class="iconbtn" data-a="mnav" data-k="${key}" data-d="-1" aria-label="Mois précédent">‹</button><div class="grow center"><b>${esc(monthLabel(ui[key]))}</b></div><button class="iconbtn" data-a="mnav" data-k="${key}" data-d="1" aria-label="Mois suivant">›</button></div>`;
@@ -278,12 +287,13 @@ function progBar(p, big) {
 
 /* ---------- vue : aujourd'hui ---------- */
 function actCard(a, date) {
+  const fl = ui.flash === a.id + date;
   const e = entry(date, a.id), st = statusOf(a, date), t = targetFor(a, date), c = cat(a.cat);
   const m = measurable(a), q = e?.qty || 0;
   const pct = m ? Math.min(100, Math.round(q / t * 100)) : (st === 'realise' ? 100 : st === 'partiel' ? 50 : 0);
   const running = S.timer && S.timer.actId === a.id && S.timer.date === date;
   const times = (a.times || []).join(' · ');
-  return `<div class="card act ${st === 'realise' ? 'done' : ''}">
+  return `<div class="card act ${st === 'realise' ? 'done' : ''} ${fl ? 'flash' : ''}">
     <div class="ico">${c.icon}</div>
     <div class="grow" data-a="entry" data-id="${a.id}" data-date="${date}">
       <div class="name">${esc(a.name)}</div>
@@ -327,7 +337,7 @@ A.quick = d => {
   const st = statusOf(f.a, d.date);
   if (st === 'realise') { setEntry(d.date, d.id, { status: null }); const e = entry(d.date, d.id); if (e && !e.qty && !e.note) clearEntry(d.date, d.id); }
   else { const t = targetFor(f.a, d.date); const e = entry(d.date, d.id); setEntry(d.date, d.id, { status: 'realise', qty: measurable(f.a) ? Math.max(e?.qty || 0, t) : e?.qty }); }
-  render();
+  ui.flash = d.id + d.date; render();
 };
 A.tstart = d => timerStart(d.id, d.date);
 A.tstop = () => timerStop();
@@ -356,7 +366,7 @@ function openEntry(id, date) {
       if (m && qty > 0 && (!touched || !status) && status !== 'non_prevu' && status !== 'non_realise') status = qty >= t ? 'realise' : (status === 'encours' ? 'encours' : 'partiel');
       if (status === 'realise' && m && !qty) { /* validé sans quantité : objectif atteint */ }
       setEntry(date, id, { status, qty: qty || undefined, note: $('#note', s).value.trim() || undefined });
-      closeModal(); render();
+      ui.flash = id + date; closeModal(); render();
     };
   });
 }
@@ -397,7 +407,7 @@ function viewCalendar() {
     const date = `${m}-${pad(d)}`, ds = dayStats(date, false), pl = planned(date).length;
     let cls = pl ? 'plan' : '';
     if (ds.n) cls = ds.pct >= 100 ? 'ok' : ds.pct >= 50 ? 'warn' : 'bad';
-    h += `<button class="${date === today() ? 'today' : ''}" data-a="opday" data-date="${date}">${d}<span class="dot ${cls}"></span></button>`;
+    h += `<button class="${date === today() ? 'today' : ''} ${date === ui.date ? 'sel' : ''}" data-a="opday" data-date="${date}">${d}<span class="dot ${cls}"></span></button>`;
   }
   h += `</div><div class="legend"><span><i style="background:var(--ok)"></i>100 %</span><span><i style="background:var(--warn)"></i>50–99 %</span><span><i style="background:var(--bad)"></i>moins de 50 %</span><span><i style="background:var(--line)"></i>prévu, à venir</span></div></div>`;
   if (!program(m)) h += `<div class="card empty">Aucun programme pour ce mois.<div class="mt"><button class="btn pri" data-a="newprog" data-m="${m}">Créer le programme</button></div></div>`;
@@ -540,10 +550,11 @@ function viewStats() {
 A.stm = d => { ui.statMonth = d.m; render(); };
 
 /* ---------- vues : rubriques ---------- */
+let lastModule = '';
 function viewPlus() {
   const items = [['cat-priere', '🙏', 'Vie de prière'], ['cat-meditation', '📖', 'Méditation'], ['cat-bible', '✝️', 'Lecture biblique'], ['cat-jeune', '🕊️', 'Jeûne'], ['evangelisation', '📣', 'Évangélisation'], ['ames', '👥', 'Suivi des âmes'], ['cat-formation', '🎓', 'Formations'], ['livres', '📚', 'Livres'], ['cat-retraite', '⛰️', 'Retraites'], ['versets', '📜', 'Versets'], ['journal', '✍️', 'Journal'], ['reglages', '⚙️', 'Paramètres']];
   const custom = S.cats.filter(c => !DEFAULT_CATS.some(d => d.id === c.id)).map(c => ['cat-' + c.id, c.icon, c.name]);
-  return hdr('Plus') + `<div class="grid">${items.concat(custom).map(([r, i, l]) => `<a class="tile" href="#${r}"><span>${i}</span>${esc(l)}</a>`).join('')}</div>`;
+  return hdr('Plus') + `<div class="grid">${items.concat(custom).map(([r, i, l]) => `<a class="tile ${r === ui.lastMod ? 'last' : ''}" href="#${r}"><span>${i}</span>${esc(l)}</a>`).join('')}</div>`;
 }
 function viewCat(id) {
   const c = cat(id), m = monthOf(today());
@@ -668,12 +679,12 @@ A.editevg = d => {
 /* paramètres, sauvegarde, rappels */
 function viewSettings() {
   const perm = 'Notification' in window ? Notification.permission : 'indisponible';
-  const native = !!window.Capacitor?.Plugins?.LocalNotifications;
+  const native = !!LNplugin();
   return hdr('Paramètres', '', back('plus')) + appearanceCard() +
     `<div class="card"><h2>🔔 Rappels</h2><label class="row"><input type="checkbox" id="st-remind" ${S.settings.remind ? 'checked' : ''} style="width:22px;height:22px"> <span class="grow">Activer les rappels</span></label>
     <label class="f">Heure par défaut (activité sans heure précise)</label><input type="time" id="st-time" value="${esc(S.settings.defaultTime)}">
     <div class="small mute mt">${native ? 'Rappels natifs Android actifs : ils sonnent même application fermée et sans Internet.' : perm === 'granted' ? 'Notifications autorisées. Dans un navigateur, les rappels n’arrivent que si l’application est ouverte ; installez la version APK pour des rappels fiables en arrière-plan.' : 'Autorisation de notification : ' + perm + '. Dans un navigateur, les rappels n’arrivent que si l’application est ouverte ; la version APK programme de vrais rappels Android.'}</div>
-    <button class="btn block mt" data-a="testnotif">Tester une notification</button></div>
+    <div class="row mt"><button class="btn grow" data-a="testnotif">Tester maintenant</button><button class="btn grow" data-a="testnotif60">Test dans 1 min</button></div><button class="btn block mt" data-a="diag">🔍 État des rappels</button></div>
     <div class="card"><h2>💾 Sauvegarde</h2><div class="small mute mb">Vos données restent sur cet appareil. Exportez-les régulièrement.</div><div class="row"><button class="btn grow" data-a="export">Exporter</button><button class="btn grow" data-a="import">Restaurer</button></div></div>
     <div class="card"><h2>🏷️ Catégories</h2>${S.cats.map(c => `<div class="kv"><span>${c.icon} ${esc(c.name)}</span>${DEFAULT_CATS.some(d => d.id === c.id) ? '<span class="tiny mute">de base</span>' : `<button class="btn sm bad" data-a="delcat" data-id="${c.id}">Supprimer</button>`}</div>`).join('')}<button class="btn block mt" data-a="newcat">＋ Nouvelle catégorie</button></div>
     <div class="card"><h2>⚠️ Zone sensible</h2><button class="btn bad block" data-a="wipe">Effacer toutes les données</button></div>
@@ -722,25 +733,64 @@ function upcomingReminders(days = 14) {
   return out.sort((a, b) => a.at - b.at);
 }
 const hash = s => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h) % 2147483000 + 1; };
+/* accès robuste au plugin natif de notifications */
+function LNplugin() {
+  const C = window.Capacitor; if (!C) return null;
+  try { if (C.Plugins?.LocalNotifications) return C.Plugins.LocalNotifications; } catch (e) {}
+  try { if (C.isNativePlatform?.() && C.registerPlugin) return C.registerPlugin('LocalNotifications'); } catch (e) {}
+  return null;
+}
+const errMsg = e => (e && (e.message || e.errorMessage || e.code)) || String(e);
+async function ensureChannel(LN) {
+  try { await LN.createChannel({ id: 'rappels', name: 'Rappels spirituels', description: 'Prière, jeûne, méditation, suivi…', importance: 4, visibility: 1, vibration: true }); } catch (e) {}
+}
+async function nativePerm(LN, ask) {
+  try {
+    let p = await LN.checkPermissions();
+    if (ask && p.display !== 'granted') p = await LN.requestPermissions();
+    return p.display;
+  } catch (e) { return 'erreur : ' + errMsg(e); }
+}
 async function scheduleReminders() {
-  const LN = window.Capacitor?.Plugins?.LocalNotifications; if (!LN) return;
+  const LN = LNplugin(); if (!LN) return { ok: false, why: 'plugin absent' };
   try {
     const pend = await LN.getPending(); if (pend.notifications?.length) await LN.cancel({ notifications: pend.notifications.map(n => ({ id: n.id })) });
-    if (!S.settings.remind) return;
+    if (!S.settings.remind) return { ok: true, n: 0 };
+    if (await nativePerm(LN, false) !== 'granted') return { ok: false, why: 'autorisation refusée' };
+    await ensureChannel(LN);
     const list = upcomingReminders(14).slice(0, 60);
-    if (list.length) await LN.schedule({ notifications: list.map(r => ({ id: hash(r.key), title: r.title, body: r.body, schedule: { at: r.at, allowWhileIdle: true } })) });
-  } catch (e) { console.warn(e); }
+    if (list.length) await LN.schedule({ notifications: list.map(r => ({ id: hash(r.key), title: r.title, body: r.body, channelId: 'rappels', schedule: { at: r.at, allowWhileIdle: true } })) });
+    return { ok: true, n: list.length };
+  } catch (e) { console.warn(e); return { ok: false, why: errMsg(e) }; }
 }
 async function enableReminders() {
-  const LN = window.Capacitor?.Plugins?.LocalNotifications;
-  try { if (LN) await LN.requestPermissions(); else if ('Notification' in window && Notification.permission === 'default') await Notification.requestPermission(); } catch (e) {}
-  await scheduleReminders(); render();
+  const LN = LNplugin();
+  if (LN) {
+    const p = await nativePerm(LN, true);
+    if (p !== 'granted') { toast('Notifications non autorisées (' + p + '). Autorisez-les dans les réglages Android de l’application.'); S.settings.remind = false; save(); render(); return; }
+  } else if ('Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch (e) {} }
+  const r = await scheduleReminders();
+  toast(LN ? (r.ok ? `Rappels activés : ${r.n} programmé(s) sur 14 jours.` : 'Rappels : ' + r.why) : 'Rappels activés (actifs seulement application ouverte).');
+  render();
 }
-A.testnotif = async () => { await fire('Discipline du disciple', 'Les notifications fonctionnent sur cet appareil.'); };
-async function fire(title, body) {
-  const LN = window.Capacitor?.Plugins?.LocalNotifications;
+A.testnotif = async () => { await fire('Discipline du disciple', 'Les notifications fonctionnent sur cet appareil.', 2); };
+A.testnotif60 = async () => {
+  const LN = LNplugin(); if (!LN) { toast('Test d’arrière-plan : disponible seulement dans l’application Android.'); return; }
+  const p = await nativePerm(LN, true); if (p !== 'granted') { toast('Autorisation : ' + p); return; }
+  await ensureChannel(LN);
+  try { await LN.schedule({ notifications: [{ id: hash('test60' + Date.now()), title: 'Rappel de test', body: 'Cette notification est arrivée application fermée. ✓', channelId: 'rappels', schedule: { at: new Date(Date.now() + 60000), allowWhileIdle: true } }] }); toast('Fermez l’application : une notification arrive dans 1 minute.'); }
+  catch (e) { toast('Échec : ' + errMsg(e)); }
+};
+async function fire(title, body, delaySec = 0) {
+  const LN = LNplugin();
+  if (LN) {
+    const p = await nativePerm(LN, true); if (p !== 'granted') { toast('Autorisation de notification : ' + p); return; }
+    await ensureChannel(LN);
+    try { await LN.schedule({ notifications: [{ id: hash(title + Date.now()), title, body, channelId: 'rappels', schedule: { at: new Date(Date.now() + Math.max(1500, delaySec * 1000)), allowWhileIdle: true } }] }); toast('Notification envoyée…'); }
+    catch (e) { toast('Échec : ' + errMsg(e)); }
+    return;
+  }
   try {
-    if (LN) { await LN.requestPermissions(); await LN.schedule({ notifications: [{ id: hash(title + Date.now()), title, body, schedule: { at: new Date(Date.now() + 1500) } }] }); return; }
     if ('Notification' in window) {
       if (Notification.permission === 'default') await Notification.requestPermission();
       if (Notification.permission === 'granted') { const reg = await navigator.serviceWorker?.getRegistration(); reg ? reg.showNotification(title, { body, icon: 'icon-192.png' }) : new Notification(title, { body }); return; }
@@ -748,9 +798,25 @@ async function fire(title, body) {
   } catch (e) {}
   toast(title + ' — ' + body);
 }
+A.diag = async () => {
+  const C = window.Capacitor, LN = LNplugin(), L = [];
+  L.push(['Application Android', C?.isNativePlatform?.() ? 'oui' : 'non (navigateur)']);
+  L.push(['Module de notifications', LN ? 'présent' : 'absent']);
+  if (LN) {
+    L.push(['Autorisation', await nativePerm(LN, false)]);
+    try { const x = await LN.checkExactNotificationSetting(); L.push(['Alarmes précises', x.exact_alarm]); } catch (e) { L.push(['Alarmes précises', 'non applicable']); }
+    try { const p = await LN.getPending(); L.push(['Rappels programmés', String(p.notifications.length)]); } catch (e) { L.push(['Rappels programmés', 'erreur']); }
+  } else L.push(['Notification (navigateur)', 'Notification' in window ? Notification.permission : 'indisponible']);
+  L.push(['Rappels activés', S.settings.remind ? 'oui' : 'non']);
+  const up = upcomingReminders(14);
+  modal(`<h2>État des rappels</h2><div class="card">${L.map(([k, v]) => `<div class="kv"><span>${k}</span><b>${esc(v)}</b></div>`).join('')}</div>
+    <h2 class="small mute mb">Prochains rappels</h2>${up.length ? up.slice(0, 6).map(r => `<div class="kv"><span class="small">${esc(r.title)}</span><b class="small">${esc(shortDate(ymd(r.at)))} ${pad(r.at.getHours())}:${pad(r.at.getMinutes())}</b></div>`).join('') : '<div class="small mute mb">Aucun : il faut un programme avec « Me rappeler ce jour-là » coché, sur des jours à venir.</div>'}
+    <div class="row mt">${LN ? '<button class="btn grow" data-a="allowexact">Alarmes précises</button>' : ''}<button class="btn pri grow" data-a="closem">Fermer</button></div>`);
+};
+A.allowexact = async () => { const LN = LNplugin(); try { await LN.changeExactNotificationSetting(); } catch (e) { toast('Indisponible : ' + errMsg(e)); } };
 const fired = new Set();
 function tickReminders() {
-  if (!S.settings.remind || window.Capacitor?.Plugins?.LocalNotifications) return;
+  if (!S.settings.remind || LNplugin()) return;
   const d = today(), nowT = new Date();
   for (const a of planned(d)) {
     if (!a.remind || entry(d, a.id)?.status === 'realise') continue;
@@ -834,6 +900,7 @@ function viewVerses() {
 
 /* ---------- rendu principal ---------- */
 function render() {
+  if (ui.flash) { const k = ui.flash; setTimeout(() => { if (ui.flash === k) ui.flash = null; }, 2000); }
   let h;
   if (route === 'calendrier') h = viewCalendar();
   else if (route === 'programme') h = viewProgram();
@@ -867,9 +934,9 @@ async function boot() {
   applyTheme();
   window.addEventListener('hashchange', readRoute);
   window.addEventListener('pagehide', flush);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); else render(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); else { render(); scheduleReminders(); } });
   readRoute();
-  scheduleReminders();
+  { const LN = LNplugin(); if (S.settings.remind && LN) nativePerm(LN, true).then(() => scheduleReminders()); else scheduleReminders(); }
   setTimeout(() => { const sp = $('#splash'); if (sp) { sp.classList.add('off'); setTimeout(() => sp.remove(), 600); } }, 1600);
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
