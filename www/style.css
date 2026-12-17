@@ -124,3 +124,6 @@ textarea{min-height:90px;resize:vertical}
 .cal button:active{transform:scale(.94)}
 .flash{animation:flash 2s ease-out}
 @keyframes flash{0%{box-shadow:0 0 0 4px var(--brand);background:color-mix(in srgb,var(--brand) 22%,var(--card))}70%{box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 40%,transparent)}100%{box-shadow:0 0 0 0 transparent}}
+
+.toast{display:flex;align-items:center;gap:12px;justify-content:space-between}
+.tbtn{border:1px solid currentColor;background:transparent;color:inherit;border-radius:99px;padding:6px 14px;font-weight:700;flex:none}

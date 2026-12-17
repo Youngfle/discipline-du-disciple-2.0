@@ -208,9 +208,10 @@ function timerStop() {
     const add = /^min/i.test(f.a.unit.trim()) ? min : min / 60;
     const e = entry(t.date, f.a.id);
     const q = Math.round(((e?.qty || 0) + add) * 100) / 100;
-    setEntry(t.date, f.a.id, { qty: q });
+    const prevT = entry(t.date, f.a.id) ? clone(entry(t.date, f.a.id)) : undefined;
+    setEntry(t.date, f.a.id, { qty: q, auto: undefined });
     autoStatus(f.a, t.date);
-    toast(`+ ${Math.round(min)} min enregistrées`);
+    toast(`+ ${Math.round(min)} min enregistrées`, () => restoreEntry(t.date, f.a.id, prevT));
   }
   save(); render();
 }
@@ -231,11 +232,15 @@ function go(r) { location.hash = r; }
 function readRoute() { const h = (location.hash || '').slice(1); route = h || 'aujourdhui'; if (route !== 'plus' && !['aujourdhui', 'calendrier', 'programme', 'bilan'].includes(route)) ui.lastMod = route; render(); window.scrollTo(0, 0); }
 
 let toastT;
-function toast(msg) {
+let undoFn = null;
+function toast(msg, undo) {
   const old = $('.toast'); if (old) old.remove();
-  const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t);
-  clearTimeout(toastT); toastT = setTimeout(() => t.remove(), 3500);
+  const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; undoFn = undo || null;
+  if (undo) { const b = document.createElement('button'); b.className = 'tbtn'; b.dataset.a = 'undo'; b.textContent = 'Annuler'; t.appendChild(b); }
+  document.body.appendChild(t);
+  clearTimeout(toastT); toastT = setTimeout(() => t.remove(), undo ? 7000 : 3500);
 }
+const restoreEntry = (date, id, prev) => { if (prev) { (S.logs[date] = S.logs[date] || {})[id] = prev; } else clearEntry(date, id); };
 function modal(html, onMount) {
   const l = $('#layer');
   l.innerHTML = `<div class="scrim" data-a="scrim"><div class="sheet" role="dialog">${html}</div></div>`;
@@ -249,6 +254,7 @@ function ask(msg, okLabel = 'Confirmer', danger) {
   });
 }
 const A = {};  /* actions */
+A.undo = () => { const f = undoFn; undoFn = null; $('.toast')?.remove(); if (f) { f(); save(); render(); } };
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-a]'); if (!t) return;
   if (t.dataset.a === 'scrim') { if (e.target === t) closeModal(); return; }
@@ -334,9 +340,18 @@ function soulsBlock(souls) {
 A.day = d => { ui.date = +d.d === 0 ? today() : addDays(ui.date, +d.d); render(); };
 A.quick = d => {
   const f = findAct(d.id); if (!f) return;
-  const st = statusOf(f.a, d.date);
-  if (st === 'realise') { setEntry(d.date, d.id, { status: null }); const e = entry(d.date, d.id); if (e && !e.qty && !e.note) clearEntry(d.date, d.id); }
-  else { const t = targetFor(f.a, d.date); const e = entry(d.date, d.id); setEntry(d.date, d.id, { status: 'realise', qty: measurable(f.a) ? Math.max(e?.qty || 0, t) : e?.qty }); }
+  const prev = entry(d.date, d.id) ? clone(entry(d.date, d.id)) : undefined, st = statusOf(f.a, d.date);
+  if (st === 'realise') {
+    /* décocher : on retire aussi la quantité qui avait été remplie automatiquement */
+    const patch = { status: null };
+    if (prev?.auto) { patch.qty = prev.prevQty || undefined; patch.auto = undefined; patch.prevQty = undefined; }
+    setEntry(d.date, d.id, patch);
+    toast('Coche retirée : « ' + f.a.name + ' »', () => restoreEntry(d.date, d.id, prev));
+  } else {
+    const t = targetFor(f.a, d.date), q = prev?.qty || 0, fill = measurable(f.a) && q < t;
+    setEntry(d.date, d.id, { status: 'realise', qty: measurable(f.a) ? Math.max(q, t) : prev?.qty, auto: fill || undefined, prevQty: fill && q ? q : undefined });
+    toast('Marqué réalisé : « ' + f.a.name + ' »', () => restoreEntry(d.date, d.id, prev));
+  }
   ui.flash = d.id + d.date; render();
 };
 A.tstart = d => timerStart(d.id, d.date);
@@ -365,7 +380,9 @@ function openEntry(id, date) {
       let status = st;
       if (m && qty > 0 && (!touched || !status) && status !== 'non_prevu' && status !== 'non_realise') status = qty >= t ? 'realise' : (status === 'encours' ? 'encours' : 'partiel');
       if (status === 'realise' && m && !qty) { /* validé sans quantité : objectif atteint */ }
-      setEntry(date, id, { status, qty: qty || undefined, note: $('#note', s).value.trim() || undefined });
+      const prevE = entry(date, id) ? clone(entry(date, id)) : undefined;
+      setEntry(date, id, { status, qty: qty || undefined, auto: undefined, prevQty: undefined, note: $('#note', s).value.trim() || undefined });
+      toast('Enregistré', () => restoreEntry(date, id, prevE));
       ui.flash = id + date; closeModal(); render();
     };
   });
@@ -390,11 +407,12 @@ A.evening = d => {
 };
 A.closem = () => closeModal();
 A.closeday = d => {
+  const snap = S.logs[d.date] ? clone(S.logs[d.date]) : null;
   for (const a of planned(d.date)) {
     const e = entry(d.date, a.id), st = e?.status;
     if (!st || st === 'encours') setEntry(d.date, a.id, { status: e?.qty > 0 ? 'partiel' : 'non_realise' });
   }
-  closeModal(); toast('Journée clôturée.'); render();
+  closeModal(); toast('Journée clôturée.', () => { if (snap) S.logs[d.date] = snap; else delete S.logs[d.date]; }); render();
 };
 
 /* ---------- vue : calendrier ---------- */
@@ -588,7 +606,7 @@ function viewSoul(id) {
   const s = S.souls.find(x => x.id === id); if (!s) return hdr('Introuvable', '', back('ames'));
   let h = hdr(s.name, s.contact || '', back('ames') + `<button class="iconbtn" data-a="editsoul" data-id="${s.id}">✎</button>`);
   h += `<div class="card"><div class="kv"><span>Premier contact</span><b>${s.first ? esc(dateLabel(s.first)) : '—'}</b></div><div class="kv"><span>Prochain suivi</span><b>${s.next ? esc(dateLabel(s.next)) : '—'}</b></div>${s.obs ? `<div class="small mute mt">${esc(s.obs)}</div>` : ''}</div>`;
-  h += `<button class="btn pri block mb" data-a="addcontact" data-id="${s.id}">＋ Enregistrer un échange</button><div class="card"><h2>Historique</h2>${(s.contacts || []).length ? s.contacts.slice().sort((a, b) => b.date.localeCompare(a.date)).map(c => `<div class="kv" style="display:block"><b class="small">${esc(shortDate(c.date))} · ${esc(c.type)}</b>${c.note ? `<div class="small mute">${esc(c.note)}</div>` : ''}</div>`).join('') : '<div class="small mute">Aucun échange enregistré.</div>'}</div>`;
+  h += `<button class="btn pri block mb" data-a="addcontact" data-id="${s.id}">＋ Enregistrer un échange</button><div class="card"><h2>Historique</h2>${(s.contacts || []).length ? s.contacts.slice().sort((a, b) => b.date.localeCompare(a.date)).map(c => `<div class="kv" style="display:block"><div class="row"><b class="small grow">${esc(shortDate(c.date))} · ${esc(c.type)}</b><button class="btn sm bad" data-a="delcontact" data-id="${s.id}" data-cid="${c.id}" aria-label="Retirer cet échange">✕</button></div>${c.note ? `<div class="small mute">${esc(c.note)}</div>` : ''}</div>`).join('') : '<div class="small mute">Aucun échange enregistré.</div>'}</div>`;
   return h;
 }
 A.editsoul = d => {
@@ -603,6 +621,12 @@ A.editsoul = d => {
       if (!d.id) S.souls.push(s); save(); closeModal(); render(); scheduleReminders();
     };
   });
+};
+A.delcontact = d => {
+  const s = S.souls.find(x => x.id === d.id); if (!s) return;
+  const i = s.contacts.findIndex(c => c.id === d.cid); if (i < 0) return;
+  const [c] = s.contacts.splice(i, 1); save(); render();
+  toast('Échange retiré', () => { s.contacts.splice(i, 0, c); });
 };
 A.addcontact = d => {
   const s = S.souls.find(x => x.id === d.id);
@@ -636,11 +660,20 @@ function viewBooks() {
 }
 A.editbook = d => {
   const b = d.id ? S.books.find(x => x.id === d.id) : { id: uid(), title: '', author: '', total: 0, summary: '', readings: [], finished: null };
-  modal(`<h2>${d.id ? 'Modifier le livre' : 'Nouveau livre'}</h2><label class="f">Titre</label><input type="text" id="b-title" value="${esc(b.title)}"><label class="f">Auteur</label><input type="text" id="b-author" value="${esc(b.author)}"><label class="f">Nombre de pages (facultatif)</label><input type="number" id="b-total" value="${b.total || ''}"><label class="f">Résumé et leçons personnelles</label><textarea id="b-sum">${esc(b.summary)}</textarea><label class="row mt"><input type="checkbox" id="b-fin" ${b.finished ? 'checked' : ''} style="width:22px;height:22px"> <span>Livre terminé</span></label><div class="row mt">${d.id ? '<button class="btn bad" id="b-del">Supprimer</button>' : ''}<button class="btn grow" id="b-no">Annuler</button><button class="btn pri grow" id="b-ok">Enregistrer</button></div>`, m => {
+  modal(`<h2>${d.id ? 'Modifier le livre' : 'Nouveau livre'}</h2><label class="f">Titre</label><input type="text" id="b-title" value="${esc(b.title)}"><label class="f">Auteur</label><input type="text" id="b-author" value="${esc(b.author)}"><label class="f">Nombre de pages (facultatif)</label><input type="number" id="b-total" value="${b.total || ''}"><label class="f">Résumé et leçons personnelles</label><textarea id="b-sum">${esc(b.summary)}</textarea>${d.id && (b.readings || []).length ? `<label class="f">Pages lues (touchez ✕ pour retirer une erreur)</label>${b.readings.map((r, i) => `<div class="kv"><span class="small">${esc(shortDate(r.date))} · ${r.pages} page(s)</span><button class="btn sm bad" data-a="delread" data-id="${b.id}" data-i="${i}">✕</button></div>`).join('')}` : ''}<label class="row mt"><input type="checkbox" id="b-fin" ${b.finished ? 'checked' : ''} style="width:22px;height:22px"> <span>Livre terminé</span></label><div class="row mt">${d.id ? '<button class="btn bad" id="b-del">Supprimer</button>' : ''}<button class="btn grow" id="b-no">Annuler</button><button class="btn pri grow" id="b-ok">Enregistrer</button></div>`, m => {
     $('#b-no', m).onclick = closeModal;
     if ($('#b-del', m)) $('#b-del', m).onclick = async () => { if (await ask('Supprimer ce livre ?', 'Supprimer', true)) { S.books = S.books.filter(x => x.id !== b.id); save(); closeModal(); render(); } };
     $('#b-ok', m).onclick = () => { const title = $('#b-title', m).value.trim(); if (!title) return; const fin = $('#b-fin', m).checked; Object.assign(b, { title, author: $('#b-author', m).value.trim(), total: num($('#b-total', m).value), summary: $('#b-sum', m).value.trim(), finished: fin ? (b.finished || today()) : null }); if (!d.id) S.books.push(b); save(); closeModal(); render(); };
   });
+};
+A.delread = d => {
+  const b = S.books.find(x => x.id === d.id); if (!b) return; const i = +d.i, r = b.readings[i]; if (!r) return;
+  b.readings.splice(i, 1);
+  let prevE, actId = r.act;
+  if (actId) { prevE = entry(r.date, actId) ? clone(entry(r.date, actId)) : undefined; const e = prevE; if (e) { const q = Math.max(0, (e.qty || 0) - r.pages); setEntry(r.date, actId, { qty: q || undefined }); } }
+  const wasFin = b.finished; if (b.finished && b.total && b.readings.reduce((s, x) => s + x.pages, 0) < b.total) b.finished = null;
+  save(); closeModal(); render();
+  toast('Lecture retirée', () => { b.readings.splice(i, 0, r); b.finished = wasFin; if (actId) restoreEntry(r.date, actId, prevE); });
 };
 A.readpages = d => {
   const b = S.books.find(x => x.id === d.id);
@@ -648,8 +681,8 @@ A.readpages = d => {
     $('#r-no', m).onclick = closeModal;
     $('#r-ok', m).onclick = () => {
       const n = Math.round(num($('#r-n', m).value)), date = $('#r-d', m).value || today(); if (n <= 0) return;
-      (b.readings = b.readings || []).push({ date, pages: n });
       const a = acts(monthOf(date)).find(x => x.cat === 'livres' && /page/i.test(x.unit));
+      (b.readings = b.readings || []).push({ date, pages: n, act: a?.id });
       if (a) { const e = entry(date, a.id); setEntry(date, a.id, { qty: (e?.qty || 0) + n }); autoStatus(a, date); }
       if (b.total && b.readings.reduce((s, r) => s + r.pages, 0) >= b.total && !b.finished) { b.finished = date; toast('Livre terminé 🎉'); }
       save(); closeModal(); render();
