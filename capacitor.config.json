@@ -1,0 +1,6 @@
+{
+  "appId": "org.disciple.discipline",
+  "appName": "Discipline du disciple",
+  "webDir": "www",
+  "android": { "allowMixedContent": false }
+}
