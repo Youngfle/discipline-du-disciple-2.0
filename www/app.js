@@ -34,9 +34,10 @@ const DEFAULT_CATS = [
   { id: 'livres', name: 'Livres chrétiens', icon: '📚' },
   { id: 'retraite', name: 'Retraites', icon: '⛰️' }
 ];
+const DEFAULT_THEME = { mode: 'clair', palette: 'indigo', accent: '', bgColor: '', shape: 'rond', card: 'contour', bg: 'uni', font: 'm' };
 const freshState = () => ({
   v: 1, cats: clone(DEFAULT_CATS), programs: {}, logs: {}, souls: [], journal: [], books: [], evang: [],
-  settings: { remind: false, defaultTime: '07:00' }, timer: null
+  settings: { remind: false, defaultTime: '07:00', theme: clone(DEFAULT_THEME) }, timer: null
 });
 let S = freshState();
 
@@ -266,7 +267,7 @@ A.go = d => go(d.r);
 
 const NAV = [['aujourdhui', '☀️', 'Aujourd’hui'], ['calendrier', '📅', 'Calendrier'], ['programme', '🧭', 'Programme'], ['bilan', '📊', 'Bilans'], ['plus', '☰', 'Plus']];
 function renderNav() {
-  const base = route.startsWith('cat-') || ['ames', 'journal', 'livres', 'evangelisation', 'reglages'].includes(route) || route.startsWith('ame-') ? 'plus' : route;
+  const base = route.startsWith('cat-') || ['ames', 'journal', 'livres', 'evangelisation', 'reglages', 'versets'].includes(route) || route.startsWith('ame-') ? 'plus' : route;
   $('#nav').innerHTML = NAV.map(([r, i, l]) => `<a href="#${r}" class="${base === r ? 'on' : ''}"><span>${i}</span>${l}</a>`).join('');
 }
 
@@ -302,8 +303,9 @@ function viewToday() {
   const list = planned(date), ds = dayStats(date, true);
   const extras = acts(m).filter(a => !isScheduled(a, date) && entry(date, a.id) && entry(date, a.id).status !== 'non_prevu' && (entry(date, a.id).qty > 0 || entry(date, a.id).status));
   const souls = S.souls.filter(s => s.next && !s.archived && (date === today() ? s.next <= date : s.next === date));
-  let h = hdr(isT ? 'Aujourd’hui' : 'Programme du jour', dateLabel(date));
+  let h = hdr(isT ? 'Aujourd’hui' : 'Programme du jour', dateLabel(date), '<img class="logo" src="icon-192.png" alt="">');
   h += `<div class="row mb"><button class="iconbtn" data-a="day" data-d="-1" aria-label="Jour précédent">‹</button><div class="grow center">${isT ? '' : '<button class="chip" data-a="day" data-d="0">Revenir à aujourd’hui</button>'}</div><button class="iconbtn" data-a="day" data-d="1" aria-label="Jour suivant">›</button></div>`;
+  h += verseCard('general', date);
   if (!prog) {
     return h + `<div class="card empty"><span>🧭</span>Aucun programme pour ${esc(monthLabel(m))}.<div class="mt"><button class="btn pri" data-a="go" data-r="programme">Créer le programme du mois</button></div></div>` + soulsBlock(souls);
   }
@@ -539,13 +541,14 @@ A.stm = d => { ui.statMonth = d.m; render(); };
 
 /* ---------- vues : rubriques ---------- */
 function viewPlus() {
-  const items = [['cat-priere', '🙏', 'Vie de prière'], ['cat-meditation', '📖', 'Méditation'], ['cat-bible', '✝️', 'Lecture biblique'], ['cat-jeune', '🕊️', 'Jeûne'], ['evangelisation', '📣', 'Évangélisation'], ['ames', '👥', 'Suivi des âmes'], ['cat-formation', '🎓', 'Formations'], ['livres', '📚', 'Livres'], ['cat-retraite', '⛰️', 'Retraites'], ['journal', '✍️', 'Journal'], ['reglages', '⚙️', 'Paramètres']];
+  const items = [['cat-priere', '🙏', 'Vie de prière'], ['cat-meditation', '📖', 'Méditation'], ['cat-bible', '✝️', 'Lecture biblique'], ['cat-jeune', '🕊️', 'Jeûne'], ['evangelisation', '📣', 'Évangélisation'], ['ames', '👥', 'Suivi des âmes'], ['cat-formation', '🎓', 'Formations'], ['livres', '📚', 'Livres'], ['cat-retraite', '⛰️', 'Retraites'], ['versets', '📜', 'Versets'], ['journal', '✍️', 'Journal'], ['reglages', '⚙️', 'Paramètres']];
   const custom = S.cats.filter(c => !DEFAULT_CATS.some(d => d.id === c.id)).map(c => ['cat-' + c.id, c.icon, c.name]);
   return hdr('Plus') + `<div class="grid">${items.concat(custom).map(([r, i, l]) => `<a class="tile" href="#${r}"><span>${i}</span>${esc(l)}</a>`).join('')}</div>`;
 }
 function viewCat(id) {
   const c = cat(id), m = monthOf(today());
   let h = hdr(c.icon + ' ' + c.name, monthLabel(ui.statMonth === m ? m : m), back('plus'));
+  h += verseCard(VERSES[id] ? id : 'general');
   const list = acts(m).filter(a => a.cat === id);
   const ms = program(m) ? monthStats(m) : null;
   if (!list.length) h += `<div class="card empty">Aucune activité « ${esc(c.name)} » dans le programme de ${esc(monthLabel(m))}.<div class="mt"><button class="btn pri" data-a="go" data-r="programme">Ouvrir le programme</button></div></div>`;
@@ -565,7 +568,7 @@ function viewCat(id) {
 /* suivi des âmes */
 function viewSouls() {
   const list = S.souls.filter(s => !s.archived).sort((a, b) => (a.next || '9').localeCompare(b.next || '9'));
-  let h = hdr('Suivi des âmes', list.length + ' personne(s)', back('plus') ) + `<button class="btn pri block mb" data-a="editsoul">＋ Ajouter une personne</button>`;
+  let h = hdr('Suivi des âmes', list.length + ' personne(s)', back('plus') ) + verseCard('ames') + `<button class="btn pri block mb" data-a="editsoul">＋ Ajouter une personne</button>`;
   if (!list.length) h += `<div class="card empty"><span>👥</span>Ajoutez les personnes que vous accompagnez.</div>`;
   h += list.map(s => { const late = s.next && s.next < today(); return `<div class="card act" data-a="go" data-r="ame-${s.id}"><div class="grow"><div class="name">${esc(s.name)}</div><div class="small mute">${s.next ? (late ? '⚠️ En retard : ' : 'Prochain suivi : ') + esc(shortDate(s.next)) : 'Pas de suivi programmé'} · ${(s.contacts || []).length} échange(s)</div></div><span class="mute">›</span></div>`; }).join('');
   return h;
@@ -602,7 +605,7 @@ A.addcontact = d => {
 function viewJournal() {
   const q = ui.q.toLowerCase();
   const list = S.journal.slice().sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id)).filter(n => !q || (n.title + ' ' + n.text).toLowerCase().includes(q));
-  return hdr('Journal spirituel', '', back('plus')) + `<button class="btn pri block mb" data-a="editnote">＋ Nouvelle note</button><input type="text" id="q" placeholder="Rechercher…" value="${esc(ui.q)}" class="mb">` +
+  return hdr('Journal spirituel', '', back('plus')) + verseCard('journal') + `<button class="btn pri block mb" data-a="editnote">＋ Nouvelle note</button><input type="text" id="q" placeholder="Rechercher…" value="${esc(ui.q)}" class="mb">` +
     (list.length ? list.map(n => `<div class="card" data-a="editnote" data-id="${n.id}"><div class="small mute">${esc(dateLabel(n.date))}</div><div class="name"><b>${esc(n.title || 'Sans titre')}</b></div><div class="small mute" style="white-space:pre-wrap">${esc(n.text.slice(0, 160))}${n.text.length > 160 ? '…' : ''}</div></div>`).join('') : `<div class="card empty"><span>✍️</span>${q ? 'Aucun résultat.' : 'Écrivez vos méditations, leçons, témoignages…'}</div>`);
 }
 A.editnote = d => {
@@ -617,7 +620,7 @@ A.editnote = d => {
 /* livres */
 function viewBooks() {
   const list = S.books.slice().sort((a, b) => (a.finished ? 1 : 0) - (b.finished ? 1 : 0));
-  return hdr('Livres chrétiens', '', back('plus')) + `<button class="btn pri block mb" data-a="editbook">＋ Ajouter un livre</button>` +
+  return hdr('Livres chrétiens', '', back('plus')) + verseCard('livres') + `<button class="btn pri block mb" data-a="editbook">＋ Ajouter un livre</button>` +
     (list.length ? list.map(b => { const read = (b.readings || []).reduce((s, r) => s + r.pages, 0), p = b.total ? Math.min(100, Math.round(read / b.total * 100)) : 0; return `<div class="card"><div class="row"><div class="grow" data-a="editbook" data-id="${b.id}"><div class="name"><b>${esc(b.title)}</b></div><div class="small mute">${esc(b.author || '')}${b.total ? ' · ' + read + ' / ' + b.total + ' pages' : ' · ' + read + ' pages lues'}</div></div>${b.finished ? '<span class="pill realise">Terminé</span>' : `<button class="btn sm pri" data-a="readpages" data-id="${b.id}">+ pages</button>`}</div>${b.total ? `<div class="mt">${progBar(p)}</div>` : ''}${b.summary ? `<div class="small mute mt" style="white-space:pre-wrap">${esc(b.summary)}</div>` : ''}</div>`; }).join('') : `<div class="card empty"><span>📚</span>Ajoutez les livres que vous voulez lire.</div>`);
 }
 A.editbook = d => {
@@ -648,7 +651,7 @@ function viewEvang() {
   const m = monthOf(today()), list = S.evang.slice().sort((a, b) => b.date.localeCompare(a.date));
   const mine = list.filter(x => x.date.startsWith(m)), ms = program(m) ? monthStats(m) : null;
   const goals = ms ? ms.acts.filter(r => r.a.cat === 'evang') : [];
-  let h = hdr('Évangélisation', monthLabel(m), back('plus')) + `<button class="btn pri block mb" data-a="editevg">＋ Enregistrer une sortie</button>`;
+  let h = hdr('Évangélisation', monthLabel(m), back('plus')) + verseCard('evang') + `<button class="btn pri block mb" data-a="editevg">＋ Enregistrer une sortie</button>`;
   h += `<div class="card"><h2>Ce mois-ci</h2><div class="kv"><span>Sorties</span><b>${mine.length}</b></div><div class="kv"><span>Personnes rencontrées</span><b>${mine.reduce((s, x) => s + x.met, 0)}</b></div><div class="kv"><span>Personnes évangélisées</span><b>${mine.reduce((s, x) => s + x.saved, 0)}</b></div>${goals.map(r => `<div class="kv"><span>Objectif « ${esc(r.a.name)} »</span><b>${r.pct === null ? '—' : r.pct + ' %'} (${esc(schedText(r.a))})</b></div>`).join('')}</div>`;
   h += list.length ? list.map(x => `<div class="card" data-a="editevg" data-id="${x.id}"><div class="row"><b class="grow">${esc(dateLabel(x.date))}</b><span class="small mute">${x.met} rencontrée(s) · ${x.saved} évangélisée(s)</span></div>${x.note ? `<div class="small mute mt" style="white-space:pre-wrap">${esc(x.note)}</div>` : ''}</div>`).join('') : `<div class="card empty"><span>📣</span>Aucune sortie enregistrée.</div>`;
   return h;
@@ -666,7 +669,7 @@ A.editevg = d => {
 function viewSettings() {
   const perm = 'Notification' in window ? Notification.permission : 'indisponible';
   const native = !!window.Capacitor?.Plugins?.LocalNotifications;
-  return hdr('Paramètres', '', back('plus')) +
+  return hdr('Paramètres', '', back('plus')) + appearanceCard() +
     `<div class="card"><h2>🔔 Rappels</h2><label class="row"><input type="checkbox" id="st-remind" ${S.settings.remind ? 'checked' : ''} style="width:22px;height:22px"> <span class="grow">Activer les rappels</span></label>
     <label class="f">Heure par défaut (activité sans heure précise)</label><input type="time" id="st-time" value="${esc(S.settings.defaultTime)}">
     <div class="small mute mt">${native ? 'Rappels natifs Android actifs : ils sonnent même application fermée et sans Internet.' : perm === 'granted' ? 'Notifications autorisées. Dans un navigateur, les rappels n’arrivent que si l’application est ouverte ; installez la version APK pour des rappels fiables en arrière-plan.' : 'Autorisation de notification : ' + perm + '. Dans un navigateur, les rappels n’arrivent que si l’application est ouverte ; la version APK programme de vrais rappels Android.'}</div>
@@ -681,7 +684,7 @@ A.delcat = async d => {
   if (S.programs && Object.values(S.programs).some(p => p.activities.some(a => a.cat === d.id))) { toast('Cette catégorie est utilisée par des activités.'); return; }
   if (await ask('Supprimer cette catégorie ?', 'Supprimer', true)) { S.cats = S.cats.filter(c => c.id !== d.id); save(); render(); }
 };
-A.wipe = async () => { if (await ask('Effacer TOUTES vos données ? Action irréversible.', 'Tout effacer', true)) { S = freshState(); flush(); closeModal(); render(); toast('Données effacées.'); } };
+A.wipe = async () => { if (await ask('Effacer TOUTES vos données ? Action irréversible.', 'Tout effacer', true)) { S = freshState(); applyTheme(); flush(); closeModal(); render(); toast('Données effacées.'); } };
 A.export = () => {
   const json = JSON.stringify(S, null, 1), name = `discipline-du-disciple-${today()}.json`;
   try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); } catch (e) {}
@@ -690,7 +693,7 @@ A.export = () => {
 A.import = () => {
   modal(`<h2>Restaurer une sauvegarde</h2><div class="warnbox">Cela remplace toutes les données actuelles.</div><label class="f">Fichier de sauvegarde</label><input type="file" id="i-file" accept=".json,application/json"><label class="f">…ou collez le texte de la sauvegarde</label><textarea id="i-txt" style="font-size:.75rem"></textarea><div class="row mt"><button class="btn grow" data-a="closem">Annuler</button><button class="btn pri grow" id="i-ok">Restaurer</button></div>`, m => {
     $('#i-file', m).onchange = async e => { const f = e.target.files[0]; if (f) $('#i-txt', m).value = await f.text(); };
-    $('#i-ok', m).onclick = () => { try { const d = JSON.parse($('#i-txt', m).value); if (!d || typeof d !== 'object' || !d.programs || !d.logs) throw 0; S = Object.assign(freshState(), d); flush(); closeModal(); render(); scheduleReminders(); toast('Données restaurées.'); } catch (e) { toast('Sauvegarde illisible.'); } };
+    $('#i-ok', m).onclick = () => { try { const d = JSON.parse($('#i-txt', m).value); if (!d || typeof d !== 'object' || !d.programs || !d.logs) throw 0; S = Object.assign(freshState(), d); S.settings = Object.assign({ remind: false, defaultTime: '07:00' }, d.settings); S.settings.theme = Object.assign(clone(DEFAULT_THEME), d.settings?.theme); applyTheme(); flush(); closeModal(); render(); scheduleReminders(); toast('Données restaurées.'); } catch (e) { toast('Sauvegarde illisible.'); } };
   });
 };
 document.addEventListener('change', e => {
@@ -758,6 +761,77 @@ function tickReminders() {
   }
 }
 
+
+/* ---------- apparence ---------- */
+const PALETTES = {
+  indigo: ['Indigo', { bg: '#f6f3ec', card: '#ffffff', line: '#e5e0d3', brand: '#24305e', gold: '#b8892b' }, { bg: '#12151f', card: '#1b2030', line: '#2b3247', brand: '#8fa2ff', gold: '#e0b45a' }],
+  emeraude: ['Émeraude', { bg: '#f1f6f2', card: '#ffffff', line: '#d9e5dc', brand: '#1f5c43', gold: '#a07a1c' }, { bg: '#0f1a15', card: '#16251e', line: '#233a30', brand: '#6fd1a2', gold: '#e0b45a' }],
+  bordeaux: ['Bordeaux', { bg: '#f8f2f0', card: '#ffffff', line: '#e8d9d5', brand: '#7a1f2b', gold: '#a8782a' }, { bg: '#1d1214', card: '#2a1a1d', line: '#432a2e', brand: '#f08a96', gold: '#e0b45a' }],
+  or: ['Or & ivoire', { bg: '#faf5e6', card: '#fffdf6', line: '#eadfbd', brand: '#8a6410', gold: '#8a6410' }, { bg: '#1a160b', card: '#262011', line: '#3d3419', brand: '#e6bd5a', gold: '#e6bd5a' }],
+  ciel: ['Ciel', { bg: '#eef4fa', card: '#ffffff', line: '#d6e2ee', brand: '#1d5fa6', gold: '#b8892b' }, { bg: '#0e1722', card: '#152231', line: '#243649', brand: '#7db4ee', gold: '#e0b45a' }],
+  violet: ['Violet', { bg: '#f4f0f8', card: '#ffffff', line: '#e2d9ec', brand: '#5b2d8c', gold: '#b8892b' }, { bg: '#17111f', card: '#211833', line: '#352a4b', brand: '#b999ee', gold: '#e0b45a' }],
+  ardoise: ['Ardoise', { bg: '#eceff1', card: '#ffffff', line: '#d5dbe0', brand: '#37474f', gold: '#9a7418' }, { bg: '#101416', card: '#1a2124', line: '#2a3439', brand: '#90a4ae', gold: '#e0b45a' }]
+};
+const lum = hex => { const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map(v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
+function applyTheme() {
+  const t = Object.assign(clone(DEFAULT_THEME), S.settings?.theme), root = document.documentElement;
+  const mode = t.mode === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : t.mode === 'sombre' ? 'dark' : 'light';
+  const pal = PALETTES[t.palette] || PALETTES.indigo, p = pal[mode === 'dark' ? 2 : 1];
+  const brand = /^#[0-9a-f]{6}$/i.test(t.accent) ? t.accent : p.brand, bg = /^#[0-9a-f]{6}$/i.test(t.bgColor) ? t.bgColor : p.bg;
+  const set = (k, v) => root.style.setProperty(k, v);
+  root.dataset.mode = mode; root.dataset.card = t.card; root.dataset.bg = t.bg;
+  set('--bg', bg); set('--card', p.card); set('--line', p.line); set('--brand', brand); set('--brand-ink', lum(brand) > .45 ? '#10131f' : '#ffffff'); set('--gold', p.gold);
+  if (/^#[0-9a-f]{6}$/i.test(t.bgColor)) { const dark = lum(bg) < .3; root.dataset.mode = dark ? 'dark' : 'light'; }
+  set('--r', { net: '4px', rond: '14px', souple: '24px' }[t.shape] || '14px');
+  root.style.fontSize = 16 * ({ s: .92, m: 1, l: 1.12, xl: 1.25 }[t.font] || 1) + 'px';
+  const meta = document.querySelector('meta[name=theme-color]'); if (meta) meta.content = bg;
+}
+A.th = d => { S.settings.theme[d.k] = d.v; if (d.k === 'palette') { S.settings.theme.accent = ''; } save(); applyTheme(); render(); };
+A.threset = () => { S.settings.theme = clone(DEFAULT_THEME); save(); applyTheme(); render(); toast('Apparence réinitialisée.'); };
+A.thclear = d => { S.settings.theme[d.k] = ''; save(); applyTheme(); render(); };
+document.addEventListener('input', e => {
+  if (e.target.id === 'th-accent') { S.settings.theme.accent = e.target.value; save(); applyTheme(); }
+  if (e.target.id === 'th-bgc') { S.settings.theme.bgColor = e.target.value; save(); applyTheme(); }
+});
+try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => S.settings.theme.mode === 'auto' && applyTheme()); } catch (e) {}
+function appearanceCard() {
+  const t = S.settings.theme, ch = (k, v, l) => `<button class="chip ${t[k] === v ? 'on' : ''}" data-a="th" data-k="${k}" data-v="${v}">${l}</button>`;
+  const lightPal = k => PALETTES[k][1].brand;
+  return `<div class="card"><h2>🎨 Apparence</h2>
+    <label class="f">Mode</label><div class="chips">${ch('mode', 'clair', '☀️ Clair')}${ch('mode', 'sombre', '🌙 Sombre')}${ch('mode', 'auto', '📱 Automatique')}</div>
+    <label class="f">Palette</label><div class="swatches">${Object.keys(PALETTES).map(k => `<button class="sw ${t.palette === k ? 'on' : ''}" style="background:${lightPal(k)}" data-a="th" data-k="palette" data-v="${k}" aria-label="${PALETTES[k][0]}">${t.palette === k ? '✓' : ''}</button>`).join('')}</div>
+    <div class="tiny mute mt">${esc(PALETTES[t.palette]?.[0] || '')}</div>
+    <div class="row"><div class="grow"><label class="f">Couleur d’accent personnalisée</label><input type="color" id="th-accent" value="${t.accent || lightPal(t.palette)}"></div><div class="grow"><label class="f">Couleur de fond personnalisée</label><input type="color" id="th-bgc" value="${t.bgColor || PALETTES[t.palette][1].bg}"></div></div>
+    ${t.accent || t.bgColor ? `<div class="row mt">${t.accent ? '<button class="btn sm" data-a="thclear" data-k="accent">Retirer l’accent</button>' : ''}${t.bgColor ? '<button class="btn sm" data-a="thclear" data-k="bgColor">Retirer le fond</button>' : ''}</div>` : ''}
+    <label class="f">Forme des fiches</label><div class="chips">${ch('shape', 'net', 'Droite')}${ch('shape', 'rond', 'Arrondie')}${ch('shape', 'souple', 'Très arrondie')}</div>
+    <label class="f">Style des fiches</label><div class="chips">${ch('card', 'contour', 'Contour')}${ch('card', 'ombre', 'Ombre')}${ch('card', 'plat', 'Plat')}</div>
+    <label class="f">Fond de l’écran</label><div class="chips">${ch('bg', 'uni', 'Uni')}${ch('bg', 'degrade', 'Dégradé doux')}</div>
+    <label class="f">Taille du texte</label><div class="chips">${ch('font', 's', 'Petit')}${ch('font', 'm', 'Normal')}${ch('font', 'l', 'Grand')}${ch('font', 'xl', 'Très grand')}</div>
+    <button class="btn block mt" data-a="threset">Réinitialiser l’apparence</button></div>`;
+}
+
+/* ---------- versets ---------- */
+let verseShift = 0;
+function verseFor(key, date) {
+  const g = VERSES[key] || VERSES.general, d = Math.floor(parse(date || today()).getTime() / 864e5);
+  const i = ((d + hash(key) + verseShift) % g.v.length + g.v.length) % g.v.length;
+  return { g, v: g.v[i] };
+}
+function verseCard(key, date) {
+  const { g, v } = verseFor(key, date);
+  return `<div class="verse"><div class="vtxt">« ${esc(v[1])} »</div><div class="vref">— ${esc(v[0])} · Louis Segond</div><div class="coach">${esc(g.coach)}</div><div><button class="vbtn" data-a="nextverse">Autre verset</button><button class="vbtn" data-a="verse2journal" data-key="${key}" data-ref="${esc(v[0])}">Méditer ce verset</button></div></div>`;
+}
+A.nextverse = () => { verseShift++; render(); };
+A.verse2journal = d => {
+  const g = VERSES[d.key] || VERSES.general, v = g.v.find(x => x[0] === d.ref); if (!v) return;
+  S.journal.push({ id: uid(), date: today(), title: 'Méditation : ' + v[0], text: '« ' + v[1] + ' »\n\n' }); save();
+  toast('Verset ajouté au journal : complétez votre méditation.'); const n = S.journal[S.journal.length - 1]; A.editnote({ id: n.id });
+};
+function viewVerses() {
+  const keys = ['general', 'priere', 'meditation', 'bible', 'jeune', 'evang', 'ames', 'formation', 'livres', 'retraite', 'journal'];
+  return hdr('Versets', 'Par rubrique · Louis Segond (1910)', back('plus')) + `<div class="vlist">` + keys.map(k => { const g = VERSES[k]; return `<h2 class="mb" style="margin-top:16px">${esc(g.title)}</h2><div class="small mute mb">${esc(g.coach)}</div>` + g.v.map(v => `<div class="card"><div class="vtxt">« ${esc(v[1])} »</div><div class="vref">${esc(v[0])}</div><button class="btn sm mt" data-a="verse2journal" data-key="${k}" data-ref="${esc(v[0])}">Méditer</button></div>`).join(''); }).join('') + `</div><div class="small mute center">Vérifiez toujours les textes dans votre Bible.</div>`;
+}
+
 /* ---------- rendu principal ---------- */
 function render() {
   let h;
@@ -771,6 +845,7 @@ function render() {
   else if (route === 'livres') h = viewBooks();
   else if (route === 'evangelisation') h = viewEvang();
   else if (route === 'reglages') h = viewSettings();
+  else if (route === 'versets') h = viewVerses();
   else if (route.startsWith('cat-')) h = viewCat(route.slice(4));
   else h = viewToday();
   $('#app').innerHTML = h;
@@ -788,7 +863,8 @@ setInterval(tickReminders, 20000);
 async function boot() {
   await Store.open();
   const saved = await Store.get();
-  if (saved && saved.programs) S = Object.assign(freshState(), saved);
+  if (saved && saved.programs) { S = Object.assign(freshState(), saved); S.settings = Object.assign({ remind: false, defaultTime: '07:00' }, saved.settings); S.settings.theme = Object.assign(clone(DEFAULT_THEME), saved.settings?.theme); }
+  applyTheme();
   window.addEventListener('hashchange', readRoute);
   window.addEventListener('pagehide', flush);
   document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); else render(); });

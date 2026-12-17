@@ -14,6 +14,10 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - run: npm install
       - run: npx cap add android
+      - name: Logo de l'application
+        run: |
+          npm install --no-save @capacitor/assets
+          npx capacitor-assets generate --android --assetPath assets
       - name: Autorisations pour les rappels
         run: |
           M=android/app/src/main/AndroidManifest.xml
