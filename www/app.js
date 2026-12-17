@@ -688,7 +688,7 @@ A.wipe = async () => { if (await ask('Effacer TOUTES vos données ? Action irré
 A.export = () => {
   const json = JSON.stringify(S, null, 1), name = `discipline-du-disciple-${today()}.json`;
   try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); } catch (e) {}
-  modal(`<h2>Sauvegarde</h2><div class="small mute mb">Un fichier a été proposé au téléchargement. Si rien ne s’est téléchargé, copiez ce texte et conservez-le (note, e-mail, messagerie).</div><textarea id="x-json" readonly style="min-height:160px;font-size:.75rem">${esc(json)}</textarea><div class="row mt"><button class="btn grow" data-a="closem">Fermer</button><button class="btn pri grow" id="x-copy">Copier</button></div>`, m => { $('#x-copy', m).onclick = () => { const t = $('#x-json', m); t.select(); try { navigator.clipboard.writeText(t.value); } catch (e) { document.execCommand('copy'); } toast('Copié.'); }; });
+  modal(`<h2>Sauvegarde</h2><div class="small mute mb">Un fichier a été proposé au téléchargement. Si rien ne s’est téléchargé, copiez ce texte et conservez-le (note, e-mail, messagerie).</div><textarea id="x-json" readonly style="min-height:160px;font-size:.75rem">${esc(json)}</textarea><div class="row mt"><button class="btn grow" data-a="closem">Fermer</button>${navigator.share ? '<button class="btn grow" id="x-share">Partager</button>' : ''}<button class="btn pri grow" id="x-copy">Copier</button></div>`, m => { if ($('#x-share', m)) $('#x-share', m).onclick = () => navigator.share({ title: 'Sauvegarde Discipline du disciple', text: json }).catch(() => {}); $('#x-copy', m).onclick = () => { const t = $('#x-json', m); t.select(); try { navigator.clipboard.writeText(t.value); } catch (e) { document.execCommand('copy'); } toast('Copié.'); }; });
 };
 A.import = () => {
   modal(`<h2>Restaurer une sauvegarde</h2><div class="warnbox">Cela remplace toutes les données actuelles.</div><label class="f">Fichier de sauvegarde</label><input type="file" id="i-file" accept=".json,application/json"><label class="f">…ou collez le texte de la sauvegarde</label><textarea id="i-txt" style="font-size:.75rem"></textarea><div class="row mt"><button class="btn grow" data-a="closem">Annuler</button><button class="btn pri grow" id="i-ok">Restaurer</button></div>`, m => {
@@ -870,6 +870,7 @@ async function boot() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); else render(); });
   readRoute();
   scheduleReminders();
+  setTimeout(() => { const sp = $('#splash'); if (sp) { sp.classList.add('off'); setTimeout(() => sp.remove(), 600); } }, 1600);
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 window.DD = { get S() { return S; }, set S(v) { S = v; }, isScheduled, points, dayStats, monthStats, monthReport, targetFor, planned, setEntry, entry, today, monthOf, addDays, upcomingReminders, render };

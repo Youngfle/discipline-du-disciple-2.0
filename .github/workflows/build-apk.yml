@@ -14,10 +14,14 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - run: npm install
       - run: npx cap add android
-      - name: Logo de l'application
+      - name: Logo de l'application (image fournie)
         run: |
-          npm install --no-save @capacitor/assets
-          npx capacitor-assets generate --android --assetPath assets
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
+          cp -r android-res/* android/app/src/main/res/
+      - name: Signature stable (mêmes mises à jour qui gardent vos données)
+        run: |
+          mkdir -p ~/.android
+          cp release/debug.keystore ~/.android/debug.keystore
       - name: Autorisations pour les rappels
         run: |
           M=android/app/src/main/AndroidManifest.xml

@@ -17,3 +17,11 @@ Le workflow n'a pas encore été exécuté : un ajustement peut être nécessair
 
 ## Sauvegarde
 Paramètres → Exporter / Restaurer (fichier JSON).
+
+## Reprendre ses données d'une ancienne version
+Les anciennes versions de l'APK n'avaient pas la même signature : elles ne peuvent pas être mises à jour par-dessus.
+Cette version a un identifiant différent (`org.disciple.discipline.app`) : elle s'installe **à côté** de l'ancienne.
+1. Dans l'ANCIENNE application : Paramètres → Exporter → Copier (ou Partager) et envoyez-vous le texte (WhatsApp « Moi-même », e-mail, notes).
+2. Dans la NOUVELLE : Paramètres → Restaurer → coller le texte → Restaurer.
+3. Vérifiez vos données, puis désinstallez l'ancienne.
+Les versions suivantes utilisent une signature fixe (`release/debug.keystore`) : elles se mettent à jour par-dessus en gardant les données.
