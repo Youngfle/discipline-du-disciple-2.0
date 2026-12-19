@@ -1,4 +1,5 @@
 'use strict';
+const APP_VERSION = '1.5 (19 déc. 2026)';
 /* Discipline du disciple — application locale, hors ligne. */
 
 /* ---------- utilitaires ---------- */
@@ -721,7 +722,7 @@ function viewSettings() {
     <div class="card"><h2>💾 Sauvegarde</h2><div class="small mute mb">Vos données restent sur cet appareil. Exportez-les régulièrement.</div><div class="row"><button class="btn grow" data-a="export">Exporter</button><button class="btn grow" data-a="import">Restaurer</button></div></div>
     <div class="card"><h2>🏷️ Catégories</h2>${S.cats.map(c => `<div class="kv"><span>${c.icon} ${esc(c.name)}</span>${DEFAULT_CATS.some(d => d.id === c.id) ? '<span class="tiny mute">de base</span>' : `<button class="btn sm bad" data-a="delcat" data-id="${c.id}">Supprimer</button>`}</div>`).join('')}<button class="btn block mt" data-a="newcat">＋ Nouvelle catégorie</button></div>
     <div class="card"><h2>⚠️ Zone sensible</h2><button class="btn bad block" data-a="wipe">Effacer toutes les données</button></div>
-    <div class="small mute center">Discipline du disciple · v1 · vos données restent privées</div>`;
+    <div class="small mute center">Discipline du disciple · version ${APP_VERSION} · ${Object.values(VERSES).reduce((n, g) => n + g.v.length, 0)} versets · vos données restent privées</div>`;
 }
 A.newcat = () => newCatDialog();
 A.delcat = async d => {
